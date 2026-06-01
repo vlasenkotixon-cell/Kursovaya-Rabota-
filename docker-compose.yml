@@ -1,0 +1,52 @@
+services:
+  db:
+    image: postgres:16
+    container_name: hybrid_db
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-hybrid_db}
+      POSTGRES_USER: ${POSTGRES_USER:-hybrid_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hybrid_password}
+    ports:
+      - '15432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-hybrid_user} -d ${POSTGRES_DB:-hybrid_db}']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  django:
+    build:
+      context: .
+      dockerfile: infrastructure/Dockerfile
+    container_name: hybrid_django
+    command: sh -c "python backend/django_app/manage.py migrate && python backend/django_app/manage.py runserver 0.0.0.0:8000"
+    env_file:
+      - .env
+    ports:
+      - '18000:8000'
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - .:/app
+
+  starlette:
+    build:
+      context: .
+      dockerfile: infrastructure/Dockerfile
+    container_name: hybrid_starlette
+    command: sh -c "python backend/starlette_api/run.py"
+    env_file:
+      - .env
+    ports:
+      - '18001:8001'
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - .:/app
+
+volumes:
+  postgres_data:
